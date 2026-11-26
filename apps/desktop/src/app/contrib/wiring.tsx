@@ -90,6 +90,7 @@ import {
   setBusy,
   setMessages
 } from '@/store/session'
+import { $focusedStoredSessionId } from '@/store/session-focus'
 import { reportPendingUpdateRun } from '@/store/shared-metrics'
 import { $archivedSessions } from '@/store/sidebar-archive'
 import { $titlebarAppActionsSide, titlebarAppActionsClusterCounts } from '@/store/titlebar-app-actions'
@@ -980,10 +981,10 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     sessions
   })
 
-  // Pin/unpin the selected session (statusbar keybind + chat header) — pinned
+  // Pin/unpin the focused session (statusbar keybind + chat header) — pinned
   // on the durable lineage-root id so it survives auto-compression.
   const toggleSelectedPin = useCallback(() => {
-    const sessionId = $selectedStoredSessionId.get()
+    const sessionId = $focusedStoredSessionId.get()
 
     if (!sessionId) {
       return
@@ -1002,9 +1003,9 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // The tab-strip "+" and ⌘T share one action (see `openNewSessionTab`).
   const openNewSessionTab = useCallback(() => openNewSessionTabAction(openNewSessionTile), [openNewSessionTile])
 
-  // Archive the selected session (rebindable `session.archive` hotkey).
+  // Archive the focused session (rebindable `session.archive` hotkey).
   const archiveSelectedSession = useCallback(() => {
-    const sessionId = $selectedStoredSessionId.get()
+    const sessionId = $focusedStoredSessionId.get()
 
     if (!sessionId) {
       return
