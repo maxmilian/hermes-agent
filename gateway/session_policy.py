@@ -1255,8 +1255,9 @@ def workspace_unavailable_result(policy) -> dict:
     from agent.i18n import t
     from agent.turn_failure_copy import stamp_failure
     text = t("gateway.errors.workspace_unavailable", path=policy.cwd)
+    # No agent ran, so nothing flushed the user row: the transcript writer must (#161869).
     return stamp_failure({"final_response": text, "messages": [], "api_calls": 0, "tools": [],
-                          "failed": True, "completed": False, "error": text},
+                          "failed": True, "completed": False, "error": text, "agent_persisted": False},
                          "workspace_unavailable", False)
 
 
@@ -1270,7 +1271,7 @@ def refused_turn_result(policy, exc) -> dict | None:
     elif exc.reason == 'launch_credentials_unavailable':
         text = launch_credentials_copy(exc)
         result = stamp_failure({"final_response": text, "messages": [], "api_calls": 0, "tools": [],
-                                "failed": True, "completed": False, "error": text},
+                                "failed": True, "completed": False, "error": text, "agent_persisted": False},
                                "launch_credentials_unavailable", False)
     else:
         return None
