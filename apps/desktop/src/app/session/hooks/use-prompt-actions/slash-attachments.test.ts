@@ -178,13 +178,13 @@ it('returns only the attachments (not the command) after an output-only exec', a
   expect(h.calls.filter(([method]) => method === 'slash.exec')).toHaveLength(1)
 })
 
-it('hands a prefill directive the attachments back silently beside the draft', async () => {
+it('hands a prefill directive the message and attachments back to the draft silently', async () => {
   const unconsumed = vi.fn()
   const notify = vi.spyOn(notifications, 'notify')
   const h = harness(() => ({ type: 'prefill', message: 'the backed-up message' }))
 
   expect(await h.run('/undo', { attachments: [IMAGE], onAttachmentsUnconsumed: unconsumed })).toBe(true)
-  expect(unconsumed).toHaveBeenCalledWith([IMAGE], { prefill: true })
+  expect(unconsumed).toHaveBeenCalledWith([IMAGE], { prefill: true, text: 'the backed-up message' })
   expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'warning' }))
 })
 

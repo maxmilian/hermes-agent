@@ -6,7 +6,6 @@ import { CanonicalDesktopProtocol } from '@/api/canonical-protocol'
 import { en } from '@/i18n/en'
 import { textPart } from '@/lib/chat-messages'
 import { createClientSessionState } from '@/lib/chat-runtime'
-import { $composerDraft, setComposerDraft } from '@/store/composer'
 import { $queuedPromptsBySession } from '@/store/composer-queue'
 import { $connection } from '@/store/session'
 import { dropSessionState, publishSessionState } from '@/store/session-states'
@@ -101,7 +100,6 @@ beforeEach(() => {
   clearSingleFlightSessionResumeState()
   window.localStorage.removeItem('hermes.desktop.composerQueue.v1')
   $queuedPromptsBySession.set({})
-  setComposerDraft('')
 })
 
 afterEach(() => {
@@ -126,7 +124,8 @@ describe('/undo on a canonical session', () => {
     })
 
     const handle = await mount(requestGateway)
-    await handle.submitText('/undo')
+    const returned = vi.fn()
+    await handle.submitText('/undo', { onAttachmentsUnconsumed: returned })
 
     expect(requestGateway.mock.calls.filter(([name]) => name === 'session.rewind').map(([, params]) => params)).toEqual(
       [
@@ -135,8 +134,30 @@ describe('/undo on a canonical session', () => {
       ]
     )
     expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
-    expect($composerDraft.get()).toBe('second question')
+    expect(returned).toHaveBeenCalledExactlyOnceWith([], { prefill: true, text: 'second question' })
     expect(renderedText(handle)).toContain(copy.undidOther('2'))
+  })
+
+  // The composer that sent /undo routes the text to its own draft, so a chat switch (or a split
+  // pane that is not the active chat) must not lose it.
+  it('hands the text back even when another chat became active meanwhile', async () => {
+    const requestGateway = gateway(method => {
+      if (method === 'session.resume') {
+        return SNAPSHOT
+      }
+
+      if (method === 'session.rewind') {
+        handle.activeSessionIdRef.current = 'another-runtime'
+
+        return { rewound_count: 2, target_message: { content: 'second question' } }
+      }
+    })
+
+    const handle = await mount(requestGateway)
+    const returned = vi.fn()
+    await handle.submitText('/undo', { onAttachmentsUnconsumed: returned })
+
+    expect(returned).toHaveBeenCalledExactlyOnceWith([], { prefill: true, text: 'second question' })
   })
 
   it('/undo N targets the Nth newest user turn, skipping compaction carriers', async () => {
@@ -180,14 +201,14 @@ describe('/undo on a canonical session', () => {
     })
 
     publishSessionState(RUNTIME_SESSION_ID, { ...createClientSessionState(RUNTIME_SESSION_ID), busy: true })
-    setComposerDraft('half-typed follow-up')
     const handle = await mount(requestGateway)
-    await handle.submitText('/undo')
+    const returned = vi.fn()
+    await handle.submitText('/undo', { onAttachmentsUnconsumed: returned })
 
     expect(renderedText(handle)).toContain('Stop the current reply first')
     expect(renderedText(handle)).toContain('then run /undo')
     expect(renderedText(handle)).not.toContain('error: session_busy')
-    expect($composerDraft.get()).toBe('half-typed follow-up')
+    expect(returned).not.toHaveBeenCalled()
     expect(callsOf(requestGateway, 'session.interrupt')).toEqual([])
     expect(callsOf(requestGateway, 'prompt.submit')).toEqual([])
     expect(queuedTexts()).toEqual([])
@@ -450,10 +471,11 @@ describe('a repeat after a lost rewind reply on a canonical session', () => {
     await handle!.submitText('/undo')
     expect(renderedText(handle!)).toContain('Hermes gateway connection lost')
 
-    await handle!.submitText('/undo')
+    const returned = vi.fn()
+    await handle!.submitText('/undo', { onAttachmentsUnconsumed: returned })
 
     expect(owner.active()).toEqual(['first question', 'first answer', 'second question', 'second answer'])
-    expect($composerDraft.get()).toBe('third question')
+    expect(returned).toHaveBeenCalledExactlyOnceWith([], { prefill: true, text: 'third question' })
     expect(renderedText(handle!)).toContain(copy.undidOther('2'))
     // The view drops the rewound rows the owner named, not the turn this repeat's snapshot pointed at.
     expect(renderedText(handle!)).toContain('second answer')
@@ -492,11 +514,12 @@ describe('a repeat after a lost rewind reply on a canonical session', () => {
     const owner = lostRewindReply()
     const handle = await mount(owner.requestGateway)
 
+    const returned = vi.fn()
     await handle.submitText('/undo 2')
-    await handle.submitText('/undo 2')
+    await handle.submitText('/undo 2', { onAttachmentsUnconsumed: returned })
 
     expect(owner.active()).toEqual(['first question', 'first answer'])
-    expect($composerDraft.get()).toBe('second question')
+    expect(returned).toHaveBeenCalledExactlyOnceWith([], { prefill: true, text: 'second question' })
     expect(renderedText(handle)).toContain(copy.undidOther('4'))
   })
 
